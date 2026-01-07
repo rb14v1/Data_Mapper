@@ -1,5 +1,4 @@
 // --- 1. SELECTION TYPES ---
-
 export interface SourceSystem {
   id: number;
   system_name: string;
@@ -17,11 +16,10 @@ export interface TargetTable {
 }
 
 // --- 2. MAPPING TYPES ---
-
 export interface MappingItem {
-  source: string;       // Source Column Name (e.g., "cust_id")
-  target: string;       // Target Column Name (e.g., "contact_id")
-  is_key: boolean;      // Is this the Primary Key for joining?
+  source: string;       
+  target: string;       
+  is_key: boolean;      
 }
 
 export interface MappingPayload {
@@ -31,10 +29,7 @@ export interface MappingPayload {
 }
 
 // --- 3. DATA & CONFLICT TYPES ---
-
 export interface ConflictDetails {
-  // Key is the column name (e.g., "location")
-  // Value is the object { source: "LA", target: "Chicago" }
   [key: string]: {
     source: any;
     target: any;
@@ -45,21 +40,23 @@ export interface FinalMappedData {
   id: number;
   source_table_ref: string;
   target_table_ref: string;
-  
-  // The actual merged data row
   final_data: { [key: string]: any };
-  
-  // Conflict Metadata
-  conflict_status: 'CLEAN' | 'NEW_ROW' | 'CONFLICT' | 'RESOLVED';
+  conflict_status: 'CLEAN' | 'NEW_ROW' | 'CONFLICT' | 'PARTIAL' | 'RESOLVED';
   conflict_details: ConflictDetails;
-  user_decision: 'PENDING' | 'SOURCE' | 'TARGET' | 'MANUAL';
+  user_decision: 'PENDING' | 'SOURCE' | 'TARGET' | 'MANUAL' | 'RESOLVED';
+  col_map_log?: string;
+  data_map_log?: string;
 }
 
-// --- 4. RESOLUTION PAYLOAD ---
-
+// --- 4. PAYLOADS ---
 export interface ConflictResolutionPayload {
   decision: 'SOURCE' | 'TARGET' | 'MANUAL';
-  
-  // Only sent if decision is MANUAL
-  manual_data?: { [key: string]: any } | null;
+  column: string; 
+  manual_value?: string | null;
+}
+
+export interface TeachPayload {
+  source_term: string;
+  target_term: string;
+  category: 'COLUMN' | 'VALUE';
 }

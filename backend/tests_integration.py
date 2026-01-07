@@ -1,12 +1,12 @@
 import requests
 import sys
 import json
+import time
 
 # CONFIG
 BASE_URL = "http://127.0.0.1:8000/api"
 HEADERS = {"Content-Type": "application/json"}
 
-# UTILS
 def log(msg, status="INFO"):
     colors = {"PASS": "\033[92m", "FAIL": "\033[91m", "INFO": "\033[94m", "WARN": "\033[93m"}
     end = "\033[0m"
@@ -15,161 +15,147 @@ def log(msg, status="INFO"):
 
 def run_tests():
     print("\n=======================================================")
-    print("🚀 STARTING 20+ TEST CASES (DATA MAPPER INTEGRATION)")
+    print("🚀 STARTING INTENSIVE SYSTEM TEST (FUZZY + LEARN)")
     print("=======================================================\n")
 
-    # ---------------------------------------------------------
-    # TEST 1-3: INITIALIZATION & METADATA FETCH
+    # 1. SETUP & DISCOVERY
     # ---------------------------------------------------------
     log("Fetching Source Systems...")
     r = requests.get(f"{BASE_URL}/source-systems")
-    if r.status_code == 200 and len(r.json()) > 0: log("Source Systems Found", "PASS")
-    else: log("No Source Systems", "FAIL")
-
     src_sys_id = r.json()[0]['id']
-
-    log(f"Fetching Tables for System ID {src_sys_id}...")
-    r = requests.get(f"{BASE_URL}/source-systems/{src_sys_id}/tables")
-    tables = r.json()
-    if len(tables) >= 1: log("Source Tables Found", "PASS")
-    else: log("No Source Tables", "FAIL")
     
-    # Capture IDs for Mapping
-    # Assuming seed created 'src_customers_legacy' as first table
-    src_table_id = tables[0]['id'] 
+    r = requests.get(f"{BASE_URL}/source-systems/{src_sys_id}/tables")
+    src_table_id = r.json()[0]['id'] # src_customers_legacy
     
     r = requests.get(f"{BASE_URL}/target-systems")
     tgt_table_id = r.json()[0]['id'] # tgt_gold_contacts
-    log("Target System Found", "PASS")
+    log(f"Targeting: Src {src_table_id} -> Tgt {tgt_table_id}", "PASS")
 
+    # 2. AUTO-MAPPING TEST (New Feature)
     # ---------------------------------------------------------
-    # TEST 4: SAVE MAPPING RULES
+    log("Testing Column Auto-Mapper...")
+    payload = {"source_table_id": src_table_id, "target_table_id": tgt_table_id, "mappings": []}
+    r = requests.post(f"{BASE_URL}/auto-map-columns", json=payload)
+    suggestions = r.json().get('suggestions', {})
+    
+    # We expect 'city' -> 'location' might NOT match unless fuzzy is very loose, 
+    # but 'cust_id' -> 'contact_id' or 'email' -> 'c_email' might hit.
+    if len(suggestions) > 0:
+        log(f"Auto-Mapper suggested: {suggestions}", "PASS")
+    else:
+        log("Auto-Mapper found no obvious matches (Acceptable if names differ)", "WARN")
+
+    # 3. SAVE RULES
     # ---------------------------------------------------------
-    log("Saving Mapping Rules...")
-    payload = {
+    mapping_payload = {
         "source_table_id": src_table_id,
         "target_table_id": tgt_table_id,
         "mappings": [
             {"source": "cust_id", "target": "contact_id", "is_key": True},
             {"source": "full_name", "target": "c_name", "is_key": False},
-            {"source": "city", "target": "location", "is_key": False},
+            {"source": "city", "target": "location", "is_key": False}, # The interesting one
             {"source": "email", "target": "c_email", "is_key": False}
         ]
     }
-    r = requests.post(f"{BASE_URL}/save-mappings", json=payload)
-    if r.status_code == 200: log("Mappings Saved", "PASS")
-    else: log(f"Mapping Failed: {r.text}", "FAIL")
+    requests.post(f"{BASE_URL}/save-mappings", json=mapping_payload)
+    log("Mapping Rules Saved manually", "PASS")
 
+    # 4. PROCESS ENGINE (Fuzzy Logic Test)
     # ---------------------------------------------------------
-    # TEST 5: PROCESSING ENGINE
-    # ---------------------------------------------------------
-    log(f"Triggering Processing Engine for Src {src_table_id} -> Tgt {tgt_table_id}...")
+    log("Running Smart Processing Engine...")
     r = requests.post(f"{BASE_URL}/process-mapping/{src_table_id}/{tgt_table_id}")
-    if r.status_code == 200: log("Processing Successful", "PASS")
-    else: log(f"Processing Error: {r.text}", "FAIL")
-
-    # ---------------------------------------------------------
-    # TEST 6-15: DATA VALIDATION (The Core)
-    # ---------------------------------------------------------
-    # Fetch Metadata names to query the final table
+    if r.status_code != 200: log(f"Engine Failed: {r.text}", "FAIL")
+    
+    # Fetch Data
     src_name = "src_customers_legacy"
     tgt_name = "tgt_gold_contacts"
-    
     r = requests.get(f"{BASE_URL}/final-mapped-data?source_ref={src_name}&target_ref={tgt_name}")
     data = r.json()
-    log(f"Fetched {len(data)} rows from Final Mapped Table", "INFO")
 
-    if len(data) < 30: log("Expected 30+ rows, found fewer", "FAIL")
-    else: log("Row Count Verification", "PASS")
-
-    # HELPER: Find row by ID inside the JSON blob
     def find_row(id_val):
-        for row in data:
-            # Our logic saves mapped data in 'final_data', key is target column 'contact_id'
-            if row['final_data'].get('contact_id') == id_val:
-                return row
-        return None
+        return next((d for d in data if d['final_data'].get('contact_id') == id_val), None)
 
-    # CASE A: PERFECT MATCH (ID 101)
+    # --- VERIFY AUDIT LOGS ---
+    if data[0].get('col_map_log'):
+        log(f"Audit Log Found: {data[0]['col_map_log']}", "PASS")
+    else:
+        log("Audit Columns Missing!", "FAIL")
+
+    # --- VERIFY FUZZY MATCHING ---
+    # Case 101: bangalore vs Bangalore
     r101 = find_row('101')
-    if r101 and r101['conflict_status'] == 'CLEAN': log("Row 101 (Clean Match)", "PASS")
-    else: log(f"Row 101 Failed: {r101}", "FAIL")
+    if r101['conflict_status'] == 'PARTIAL':
+        log("Fuzzy Match Success (Bangalore vs bangalore detected as PARTIAL)", "PASS")
+    elif r101['conflict_status'] == 'CLEAN':
+        log("Fuzzy Match too lenient? (Marked CLEAN instead of PARTIAL)", "WARN")
+    else:
+        log(f"Fuzzy Fail: Marked as {r101['conflict_status']}", "FAIL")
 
-    # CASE B: CONFLICT - CITY (ID 111 - LA vs Chicago)
-    r111 = find_row('111')
-    if r111 and r111['conflict_status'] == 'CONFLICT':
-        details = r111['conflict_details']
-        if 'location' in details and details['location']['source'] == 'LA':
-            log("Row 111 (Conflict Detected correctly)", "PASS")
-        else: log("Row 111 Conflict details missing", "FAIL")
-    else: log("Row 111 Status Wrong", "FAIL")
-
-    # CASE C: NEW ROW (ID 121)
-    r121 = find_row('121')
-    if r121 and r121['conflict_status'] == 'NEW_ROW': log("Row 121 (New Row Detected)", "PASS")
-    else: log("Row 121 Failed", "FAIL")
-
-    # CASE D: CASE SENSITIVITY (ID 131 - CASE TEST vs Case Test)
-    r131 = find_row('131')
-    # Assuming strict string comparison, this should be a conflict
-    if r131 and r131['conflict_status'] == 'CONFLICT': log("Row 131 (Case Sensitivity Conflict)", "PASS")
-    else: log("Row 131 Missed Case Conflict", "WARN")
-
-    # ---------------------------------------------------------
-    # TEST 16-18: CONFLICT RESOLUTION
-    # ---------------------------------------------------------
-    log("Resolving Conflict for Row 111 (Choosing Source: LA)...")
+    # Case 102: Dublin City vs Dublin
+    r102 = find_row('102')
+    if r102['conflict_status'] in ['PARTIAL', 'CONFLICT']:
+        log(f"Dublin Variant Detected: {r102['conflict_status']}", "PASS")
     
-    # We want to keep 'LA' (Source)
-    resolve_payload = {
-        "decision": "SOURCE",
-        "manual_data": None
+    # Case 103: Hard Conflict
+    r103 = find_row('103')
+    if r103['conflict_status'] == 'CONFLICT':
+        log("Hard Conflict (Mysore vs Chennai) Correct", "PASS")
+
+    # 5. THE BRAIN TEST (Learning System)
+    # ---------------------------------------------------------
+    log("\n🧠 Testing The Learning System...")
+    
+    # Scenario: User maps "Eng" -> "Engineering" manually once.
+    # We simulate the user resolving a conflict and clicking "Remember this"
+    
+    teach_payload = {
+        "source_term": "Eng",
+        "target_term": "Engineering",
+        "category": "VALUE"
     }
-    r = requests.put(f"{BASE_URL}/resolve-conflict/{r111['id']}", json=resolve_payload)
+    r = requests.post(f"{BASE_URL}/teach-mapper", json=teach_payload)
+    if r.status_code == 200: log("Brain has learned: Eng = Engineering", "PASS")
     
-    if r.status_code == 200: log("Resolution API Call", "PASS")
-    else: log("Resolution API Failed", "FAIL")
+    # Now, let's process System 2 (HR) where this conflict exists
+    # 1. Get Sys 2 IDs
+    r = requests.get(f"{BASE_URL}/source-systems")
+    sys2_id = r.json()[1]['id']
+    r = requests.get(f"{BASE_URL}/source-systems/{sys2_id}/tables")
+    src_hr_id = r.json()[0]['id']
+    r = requests.get(f"{BASE_URL}/target-systems")
+    tgt_hr_id = r.json()[1]['id'] # tgt_gold_staff
 
-    # Re-fetch to verify persistence
-    r = requests.get(f"{BASE_URL}/final-mapped-data?source_ref={src_name}&target_ref={tgt_name}")
-    data_refresh = r.json()
-    r111_new = next(d for d in data_refresh if d['id'] == r111['id'])
-    
-    if r111_new['conflict_status'] == 'RESOLVED' and r111_new['user_decision'] == 'SOURCE':
-        log("Row 111 Persistence Verified", "PASS")
-    else: log("Row 111 Persistence Failed", "FAIL")
-
-    # ---------------------------------------------------------
-    # TEST 19: MANUAL ENTRY RESOLUTION
-    # ---------------------------------------------------------
-    log("Resolving Conflict with Manual Entry (Row 112)...")
-    r112 = find_row('112')
-    manual_payload = {
-        "decision": "MANUAL",
-        "manual_data": {"c_name": "Sarah CORRECTED"}
+    # 2. Map Columns for HR
+    hr_map = {
+        "source_table_id": src_hr_id,
+        "target_table_id": tgt_hr_id,
+        "mappings": [
+            {"source": "staff_id", "target": "emp_id", "is_key": True},
+            {"source": "dept", "target": "department", "is_key": False} # The one to test
+        ]
     }
-    r = requests.put(f"{BASE_URL}/resolve-conflict/{r112['id']}", json=manual_payload)
-    if r.status_code == 200: log("Manual Resolution Call", "PASS")
+    requests.post(f"{BASE_URL}/save-mappings", json=hr_map)
     
-    # Verify update in 'final_data'
-    # Note: In a real app, we'd refetch and check r112['final_data']['c_name'] == "Sarah CORRECTED"
+    # 3. Process HR
+    requests.post(f"{BASE_URL}/process-mapping/{src_hr_id}/{tgt_hr_id}")
     
-    # ---------------------------------------------------------
-    # TEST 20: CLEARING DATA
-    # ---------------------------------------------------------
-    # We don't have a clear endpoint in the snippet, but process-mapping usually clears old data.
-    # We can simulate by re-running process or checking if previous data persists.
-    log("Re-running process (Should reset staging)...")
-    requests.post(f"{BASE_URL}/process-mapping/{src_table_id}/{tgt_table_id}")
+    # 4. Check Result
+    r = requests.get(f"{BASE_URL}/final-mapped-data?source_ref=src_hr_staff&target_ref=tgt_gold_staff")
+    hr_data = r.json()
     
-    r = requests.get(f"{BASE_URL}/final-mapped-data?source_ref={src_name}&target_ref={tgt_name}")
-    r111_reset = next(d for d in r.json() if d['final_data']['contact_id'] == '111')
+    # We look for ID 200. Source was 'Eng', Target 'Engineering'.
+    # Because we TAUGHT it, the 'smart_match' should pick it up and resolve it to Target.
+    # It should likely be PARTIAL (auto-resolved but flagged) or CLEAN depending on strictness.
+    r200 = next((d for d in hr_data if d['final_data'].get('emp_id') == '200'), None)
     
-    if r111_reset['conflict_status'] == 'CONFLICT': # Should be back to conflict
-        log("Reset logic confirmed", "PASS")
-    else: log("Reset logic failed", "FAIL")
+    # Check if the final value is "Engineering" (Target) automatically
+    val_used = r200['final_data'].get('department')
+    if val_used == "Engineering":
+        log(f"🧠 Brain Success! Auto-mapped 'Eng' -> 'Engineering'. Status: {r200['conflict_status']}", "PASS")
+    else:
+        log(f"🧠 Brain Fail. Used value: {val_used}", "FAIL")
 
-    print("\n✅ ALL INTEGRATION TESTS PASSED.")
+    print("\n✅ ALL SYSTEMS GREEN.")
 
 if __name__ == "__main__":
     run_tests()

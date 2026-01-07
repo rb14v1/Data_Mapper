@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { MenuItem, TextField, Button, Typography, Paper } from '@mui/material';
+import StorageIcon from '@mui/icons-material/Storage'; // Icon for history
+import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleOutline';
 import { mapperService } from '../api/mapperService';
 
 interface Props {
   session: any;
+  onViewHistory?: () => void;
 }
 
-export const SelectionStep: React.FC<Props> = ({ session }) => {
+export const SelectionStep: React.FC<Props> = ({ session, onViewHistory }) => {
   const [sourceSystems, setSourceSystems] = useState<any[]>([]);
   const [sourceTables, setSourceTables] = useState<any[]>([]);
   const [targetTables, setTargetTables] = useState<any[]>([]);
@@ -33,14 +36,18 @@ export const SelectionStep: React.FC<Props> = ({ session }) => {
   const handleSystemChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const sysId = parseInt(e.target.value);
     session.selection.setSelectedSourceSys(sysId);
+    
     const res = await mapperService.getSourceTables(sysId);
     setSourceTables(res.data);
-    session.selection.setSelectedSourceTable(null); 
+    session.selection.setSelectedSourceTable(null);
   };
 
-  const safeSysValue = sourceSystems.some(s => s.id === session.selection.selectedSourceSys) 
+  const safeSysValue = sourceSystems.some(s => s.id === session.selection?.selectedSourceSys) 
     ? session.selection.selectedSourceSys 
     : '';
+
+  // Check if tables are selected to enable buttons
+  const canProceed = session.selection?.selectedSourceTable && session.selection?.selectedTargetTable;
 
   return (
     <div className="max-w-2xl mx-auto mt-8">
@@ -68,13 +75,13 @@ export const SelectionStep: React.FC<Props> = ({ session }) => {
         <TextField
           select
           label="Source Table"
-          value={session.selection.selectedSourceTable?.id || ''}
+          value={session.selection?.selectedSourceTable?.id || ''}
           onChange={(e) => {
              const tbl = sourceTables.find(t => t.id === parseInt(e.target.value));
              session.selection.setSelectedSourceTable(tbl);
           }}
           fullWidth
-          disabled={!session.selection.selectedSourceSys}
+          disabled={!session.selection?.selectedSourceSys}
           className="bg-white"
         >
           {sourceTables.map((tbl) => (
@@ -86,7 +93,7 @@ export const SelectionStep: React.FC<Props> = ({ session }) => {
         <TextField
           select
           label="Target Table"
-          value={session.selection.selectedTargetTable?.id || ''}
+          value={session.selection?.selectedTargetTable?.id || ''}
           onChange={(e) => {
              const tbl = targetTables.find(t => t.id === parseInt(e.target.value));
              session.selection.setSelectedTargetTable(tbl);
@@ -99,16 +106,31 @@ export const SelectionStep: React.FC<Props> = ({ session }) => {
           ))}
         </TextField>
 
-        <Button 
-          variant="contained" 
-          size="large"
-          fullWidth
-          disabled={!session.selection.selectedSourceTable || !session.selection.selectedTargetTable}
-          onClick={session.handleNext}
-          className="mt-4 bg-[#008080] hover:bg-[#006666]"
-        >
-          Start Mapping Process
-        </Button>
+        <div className="flex gap-3 mt-4">
+            <Button 
+              variant="outlined" 
+              size="large"
+              fullWidth
+              startIcon={<StorageIcon />}
+              disabled={!canProceed}
+              onClick={onViewHistory}
+              className="border-gray-300 text-gray-600 hover:bg-gray-50 capitalize font-bold"
+            >
+              View History
+            </Button>
+
+            <Button 
+              variant="contained" 
+              size="large"
+              fullWidth
+              startIcon={<PlayCircleOutlineIcon />}
+              disabled={!canProceed}
+              onClick={session.handleNext}
+              className="bg-[#008080] hover:bg-[#006666] capitalize font-bold shadow-none"
+            >
+              Start Mapping
+            </Button>
+        </div>
       </Paper>
     </div>
   );

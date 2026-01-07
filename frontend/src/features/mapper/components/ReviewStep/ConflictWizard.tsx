@@ -1,14 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import {
   Dialog, DialogContent, Typography, IconButton, Divider,
-  RadioGroup, FormControlLabel, Radio, TextField, Button, LinearProgress, Chip
+  FormControlLabel, Radio, TextField, Button, LinearProgress, Chip, Checkbox
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import CompareArrowsIcon from '@mui/icons-material/CompareArrows';
-import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import SkipNextIcon from '@mui/icons-material/SkipNext';
+import FastForwardIcon from '@mui/icons-material/FastForward';
 
 interface Props {
   isOpen: boolean;
@@ -18,7 +20,7 @@ interface Props {
   onClose: () => void;
   onSkip: () => void;
   onSkipAll: () => void;
-  onResolve: (decision: string, val: string, field: string) => void;
+  onResolve: (decision: string, field: string, val: string, teach: boolean) => void;
 }
 
 export const ConflictWizard: React.FC<Props> = ({
@@ -27,169 +29,139 @@ export const ConflictWizard: React.FC<Props> = ({
   const [decision, setDecision] = useState('SOURCE');
   const [manualValue, setManualValue] = useState('');
   const [field, setField] = useState('');
+  const [teachRule, setTeachRule] = useState(false);
+
+  const conflictKeys = row?.conflict_details ? Object.keys(row.conflict_details) : [];
+  const currentConflictIndex = conflictKeys.indexOf(field) + 1;
+  const totalConflictsInRow = conflictKeys.length;
 
   useEffect(() => {
     if (row) {
-      const conflictKeys = row.conflict_details ? Object.keys(row.conflict_details) : [];
-      const targetField = conflictKeys.length > 0 ? conflictKeys[0] : Object.keys(row.final_data)[0];
+      const keys = row.conflict_details ? Object.keys(row.conflict_details) : [];
+      const targetField = keys.length > 0 ? keys[0] : Object.keys(row.final_data)[0];
       setField(targetField);
       setDecision('SOURCE');
       setManualValue('');
+      setTeachRule(false);
     }
-  }, [row]);
+  }, [row, index]);
 
   if (!row) return null;
 
   const getValues = () => {
-    if (row.conflict_details?.[field]) {
-      return {
-        src: row.conflict_details[field].source,
-        tgt: row.conflict_details[field].target
-      };
+    if (row.conflict_details && row.conflict_details[field]) {
+      return { src: row.conflict_details[field].source, tgt: row.conflict_details[field].target };
     }
-    return { src: row.final_data[field], tgt: 'N/A' };
+    return { src: row.final_data[field], tgt: null };
   };
   const { src, tgt } = getValues();
-
+  const displaySrc = src === '' || src === null ? '(Empty)' : src;
+  const displayTgt = tgt === '' || tgt === null ? '(Empty)' : tgt;
+  const isTargetMissing = tgt === null || tgt === undefined;
+  const isPartial = row.conflict_status === 'PARTIAL';
+  
   const isWizardMode = index >= 0;
-  const progressVal = isWizardMode ? ((index + 1) / total) * 100 : 0;
+  const progressVal = total > 0 ? ((index + 1) / total) * 100 : 0;
 
   return (
-    <Dialog
-      open={isOpen}
-      onClose={onClose}
-      maxWidth="md"
-      fullWidth
-      PaperProps={{ className: 'rounded-xl overflow-hidden' }}
-    >
-
-      {/* HEADER - Orange Theme */}
-      <div className="bg-orange-50 px-6 py-4 flex justify-between items-center border-b border-orange-200">
-        <div className="flex items-center gap-3">
-          <WarningAmberIcon className="text-orange-600" />
-          <Typography variant="h6" className="text-orange-800 font-bold">
-            {isWizardMode ? `Conflict ${index + 1} of ${total}` : 'Edit Value'}
-          </Typography>
-          <Chip
-            label={`Field: ${field}`}
-            size="small"
-            className="bg-orange-500 text-white font-bold uppercase tracking-wider h-6"
-          />
-        </div>
-
-        <div className="flex items-center">
-          {isWizardMode && (
-            <Button size="small" onClick={onSkipAll} className="text-orange-700 mr-2 capitalize font-bold hover:bg-orange-100">
-              Skip All
-            </Button>
-          )}
-          <IconButton size="small" onClick={onClose} className="text-gray-500 hover:text-gray-700"><CloseIcon /></IconButton>
-        </div>
-      </div>
-
-      {/* PROGRESS BAR */}
-      {isWizardMode && <LinearProgress variant="determinate" value={progressVal} color="warning" className="h-1" />}
-
-      <DialogContent className="p-8 bg-gray-50">
-        {/* COMPARISON BOX */}
-        <div className="flex items-stretch gap-6 mb-8">
-          <div className="flex-1 bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
-            <Typography variant="caption" className="text-gray-400 font-bold uppercase mb-2 block tracking-wide">
-              INCOMING SOURCE
-            </Typography>
-            <div className="p-3 bg-gray-50 rounded border border-gray-200 font-mono text-gray-800 text-lg">
-              {src}
-            </div>
+    <Dialog open={isOpen} onClose={onClose} maxWidth="sm" fullWidth PaperProps={{ className: 'rounded-xl overflow-hidden' }}>
+      
+      {/* HEADER */}
+      <div className={`px-5 py-4 border-b flex justify-between items-center ${isPartial ? 'bg-orange-50 border-orange-200' : 'bg-red-50 border-red-200'}`}>
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+             {isPartial ? <AutoFixHighIcon className="text-orange-600" /> : <WarningAmberIcon className="text-red-600" />}
+             <Typography variant="h6" className={`font-bold ${isPartial ? 'text-orange-800' : 'text-red-800'}`}>
+               {isWizardMode ? `Conflict ${index + 1} of ${total}` : 'Edit Value'}
+             </Typography>
           </div>
-
-          <div className="flex items-center justify-center">
-            <CompareArrowsIcon className="text-gray-300 text-4xl" />
-          </div>
-
-          <div className="flex-1 bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
-            <Typography variant="caption" className="text-red-600 font-bold uppercase mb-2 block tracking-wide">
-              CURRENT MAPPED
-            </Typography>
-            <div className="p-3 bg-white rounded border border-red-200 font-mono text-red-600 text-lg">
-              {tgt}
-            </div>
-          </div>
-        </div>
-
-        <Divider className="mb-6 opacity-60" />
-
-        {/* DECISION AREA */}
-        <Typography variant="subtitle1" className="font-bold text-gray-800 mb-4">Resolution Action</Typography>
-        <RadioGroup value={decision} onChange={(e) => setDecision(e.target.value)}>
-
-          {/* Option 1: Source */}
-          <div className={`mb-3 transition-all rounded-lg border ${decision === 'SOURCE' ? 'border-[#008080] bg-[#E0F2F1] shadow-sm' : 'border-gray-200 bg-white'}`}>
-            <FormControlLabel
-              value="SOURCE"
-              control={<Radio className={`${decision === 'SOURCE' ? 'text-[#008080]' : 'text-gray-400'}`} />}
-              label={<span className={`font-medium ${decision === 'SOURCE' ? 'text-[#00695c]' : 'text-gray-600'}`}>Keep Incoming Source Value</span>}
-              className="w-full py-2 px-4 m-0"
-            />
-          </div>
-
-          {/* Option 2: Target */}
-          <div className={`mb-3 transition-all rounded-lg border ${decision === 'TARGET' ? 'border-[#008080] bg-[#E0F2F1] shadow-sm' : 'border-gray-200 bg-white'}`}>
-            <FormControlLabel
-              value="TARGET"
-              control={<Radio className={`${decision === 'TARGET' ? 'text-[#008080]' : 'text-gray-400'}`} />}
-              label={<span className={`font-medium ${decision === 'TARGET' ? 'text-[#00695c]' : 'text-gray-600'}`}>Keep Existing Target Value</span>}
-              className="w-full py-2 px-4 m-0"
-            />
-          </div>
-
-          {/* Option 3: Manual */}
-          <div className={`transition-all rounded-lg border ${decision === 'MANUAL' ? 'border-[#008080] bg-[#E0F2F1] shadow-sm' : 'border-gray-200 bg-white'}`}>
-            <FormControlLabel
-              value="MANUAL"
-              control={<Radio className={`${decision === 'MANUAL' ? 'text-[#008080]' : 'text-gray-400'}`} />}
-              label={<span className={`font-medium ${decision === 'MANUAL' ? 'text-[#00695c]' : 'text-gray-600'}`}>Enter Correct Value</span>}
-              className="w-full py-2 px-4 m-0"
-            />
-            {decision === 'MANUAL' && (
-              <div className="pb-4 pl-14 pr-4">
-                <TextField
-                  fullWidth
-                  size="small"
-                  placeholder="Type correct value..."
-                  value={manualValue}
-                  onChange={(e) => setManualValue(e.target.value)}
-                  className="bg-white"
-                  autoFocus
+          
+          <div className="flex gap-2 mt-2 items-center">
+            <Typography variant="caption" className="text-gray-500 font-bold uppercase">Field:</Typography>
+            <Chip label={field} size="small" className="font-bold uppercase tracking-wider bg-white border border-gray-200 h-6 text-xs" />
+            
+            {/* Improved Row-Level Badge */}
+            {totalConflictsInRow > 1 && (
+                <Chip 
+                    label={`Field ${currentConflictIndex} / ${totalConflictsInRow}`} 
+                    size="small" 
+                    className="bg-[#008080] text-white font-bold h-6 text-[10px]"
                 />
-              </div>
             )}
           </div>
-        </RadioGroup>
+        </div>
+
+        <IconButton size="small" onClick={onClose} className="text-gray-500 hover:text-gray-700">
+            <CloseIcon />
+        </IconButton>
+      </div>
+
+      {isWizardMode && <LinearProgress variant="determinate" value={progressVal} color={isPartial ? "warning" : "error"} className="h-1" />}
+
+      <DialogContent className="p-6 bg-gray-50">
+        <div className="flex items-center gap-4 mb-6">
+          <div className={`flex-1 p-4 rounded-lg border bg-white cursor-pointer relative shadow-sm transition-all ${decision === 'SOURCE' ? 'ring-2 ring-[#008080] border-[#008080]' : 'hover:border-gray-400'}`} onClick={() => setDecision('SOURCE')}>
+            <Typography variant="caption" className="text-gray-500 font-bold uppercase tracking-wide">Source</Typography>
+            <div className="font-medium text-sm break-all mt-1 text-gray-800">{displaySrc}</div>
+            <Radio checked={decision === 'SOURCE'} className="absolute top-1 right-1 p-0 text-[#008080]" size="small" />
+          </div>
+          
+          <CompareArrowsIcon className="text-gray-400" />
+          
+          <div className={`flex-1 p-4 rounded-lg border bg-white cursor-pointer relative shadow-sm transition-all ${decision === 'TARGET' ? 'ring-2 ring-[#008080] border-[#008080]' : 'hover:border-gray-400'}`} onClick={() => !isTargetMissing && setDecision('TARGET')}>
+            <Typography variant="caption" className="text-gray-500 font-bold uppercase tracking-wide">Target</Typography>
+            <div className={`font-medium text-sm break-all mt-1 ${isTargetMissing ? 'text-gray-400 italic' : 'text-gray-800'}`}>{isTargetMissing ? 'N/A' : displayTgt}</div>
+            {!isTargetMissing && <Radio checked={decision === 'TARGET'} className="absolute top-1 right-1 p-0 text-[#008080]" size="small" />}
+          </div>
+        </div>
+
+        <Divider className="mb-4" />
+
+        <div className="space-y-3">
+           <FormControlLabel 
+             control={<Radio checked={decision === 'MANUAL'} onChange={() => setDecision('MANUAL')} size="small" className={decision === 'MANUAL' ? 'text-[#008080]' : ''} />} 
+             label={<span className="text-sm font-medium text-gray-700">Enter Custom Value</span>} 
+           />
+           {decision === 'MANUAL' && (
+             <TextField fullWidth size="small" value={manualValue} onChange={(e) => setManualValue(e.target.value)} autoFocus className="bg-white" placeholder="Type here..." />
+           )}
+           <div className="flex justify-end pt-2">
+             <FormControlLabel 
+               control={<Checkbox checked={teachRule} onChange={(e) => setTeachRule(e.target.checked)} size="small" color="success" disabled={decision === 'MANUAL'} />} 
+               label={<Typography variant="caption" className="text-gray-600"><strong>Brain Mode:</strong> Remember for future?</Typography>} 
+             />
+           </div>
+        </div>
       </DialogContent>
 
-      {/* FOOTER */}
-      <div className="p-4 px-8 flex justify-end gap-4 border-t border-gray-200 bg-white">
-        {isWizardMode && (
-          <Button
-            onClick={onSkip}
-            variant="outlined"
-            endIcon={<SkipNextIcon />}
-            className="mr-auto border-gray-300 text-gray-500 hover:bg-gray-50 font-bold capitalize"
-          >
-            Skip
-          </Button>
-        )}
+      <div className="p-3 px-6 flex justify-between items-center bg-white border-t">
+        {/* Left Side: Skip Actions */}
+        <div className="flex gap-2">
+            {isWizardMode && (
+                <Button 
+                    onClick={onSkipAll} 
+                    startIcon={<FastForwardIcon />}
+                    size="small" 
+                    className="text-gray-500 hover:bg-gray-50 font-bold capitalize text-xs"
+                >
+                    Skip All
+                </Button>
+            )}
+            <Button onClick={onSkip} startIcon={<SkipNextIcon />} size="small" className="text-gray-500 hover:bg-gray-50 font-bold capitalize text-xs">Skip</Button>
+        </div>
 
-        <Button onClick={onClose} className="text-gray-500 font-bold capitalize hover:bg-gray-100">Cancel</Button>
-
-        <Button
-          variant="contained"
-          onClick={() => onResolve(decision, manualValue, field)}
-          endIcon={isWizardMode ? <ArrowForwardIcon /> : <CheckCircleIcon />}
-          className="bg-[#008080] hover:bg-[#006666] font-bold px-8 capitalize shadow-none"
-        >
-          {isWizardMode ? (index === total - 1 ? 'Finish' : 'Next Conflict') : 'Save Value'}
-        </Button>
+        {/* Right Side: Primary Actions */}
+        <div className="flex gap-3">
+            <Button onClick={onClose} className="text-gray-500 font-bold capitalize">Cancel</Button>
+            <Button 
+                onClick={() => onResolve(decision, field, manualValue, teachRule)} 
+                variant="contained" 
+                endIcon={currentConflictIndex < totalConflictsInRow ? <ArrowForwardIcon /> : <CheckCircleIcon />}
+                className="bg-[#008080] hover:bg-[#006666] font-bold capitalize shadow-none px-6"
+            >
+            {currentConflictIndex < totalConflictsInRow ? 'Next Field' : 'Save & Next'}
+            </Button>
+        </div>
       </div>
     </Dialog>
   );

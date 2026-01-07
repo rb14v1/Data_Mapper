@@ -3,7 +3,6 @@ from django.db import models
 class SourceSystemDB(models.Model):
     """
     Acts as the 'Database' container for source systems.
-    Example: 'Finance_System', 'HR_Legacy_DB'
     """
     system_name = models.CharField(max_length=255, unique=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -40,6 +39,17 @@ class IntermediaryMappingRules(models.Model):
     target_column = models.CharField(max_length=255)
     is_primary_key = models.BooleanField(default=False, help_text="Used to match rows between source and target")
 
+class MappingMemory(models.Model):
+    """ 
+    🧠 The Brain: Remembers approved column & value mappings 
+    Used for Auto-Learning from user actions.
+    """
+    source_term = models.CharField(max_length=255) # e.g., "Bangalore" or "Emp_ID"
+    target_term = models.CharField(max_length=255) # e.g., "Bengaluru" or "EmployeeID"
+    category = models.CharField(max_length=50, choices=[('COLUMN', 'Column'), ('VALUE', 'Value')]) 
+    confidence_score = models.IntegerField(default=100)
+    created_at = models.DateTimeField(auto_now_add=True)
+
 class FinalMappedTable(models.Model):
     """
     The WORKHORSE. Only this table is editable.
@@ -49,6 +59,7 @@ class FinalMappedTable(models.Model):
         ('CLEAN', 'Clean'),
         ('NEW_ROW', 'New Row'),
         ('CONFLICT', 'Conflict'),
+        ('PARTIAL', 'Partial Match'), # New status for "Fuzzy" matches
         ('RESOLVED', 'Resolved'),
     ]
 
@@ -59,7 +70,10 @@ class FinalMappedTable(models.Model):
         ('MANUAL', 'Manual Entry'),
     ]
 
+    # --- Expanded Audit References ---
+    source_system_name = models.CharField(max_length=255, default="Unknown")
     source_table_ref = models.CharField(max_length=255)
+    target_system_name = models.CharField(max_length=255, default="Target_DB") 
     target_table_ref = models.CharField(max_length=255)
     
     # Stores the actual row data (e.g., {'id': 1, 'name': 'John'})
@@ -67,6 +81,10 @@ class FinalMappedTable(models.Model):
     
     # Stores conflict details (e.g., {'name': {'source': 'John', 'target': 'Jon'}})
     conflict_details = models.JSONField(default=dict, blank=True)
+    
+    # --- New Audit Logs ---
+    col_map_log = models.TextField(blank=True, help_text="Format: col1>colA, col2>colB")
+    data_map_log = models.TextField(blank=True, help_text="Format: val1>val2")
     
     conflict_status = models.CharField(max_length=20, choices=CONFLICT_STATUS_CHOICES, default='CLEAN')
     user_decision = models.CharField(max_length=20, choices=DECISION_CHOICES, default='PENDING')
