@@ -90,29 +90,27 @@ def get_mapped_data(request, source_ref: str, target_ref: str):
 def resolve_conflict(request, row_id: int, payload: ResolveConflictPayload):
     row = get_object_or_404(FinalMappedTable, id=row_id)
     
-    # 1. Validation
-    if payload.column not in row.conflict_details and payload.decision != 'MANUAL':
-        # Allow pass if it's a bulk resolve or special case
+    # 1. Optimistic Update support
+    if payload.decision != 'MANUAL' and payload.column not in row.conflict_details:
         pass 
 
-    # 2. Get Value
+    # 2. Determine Value
     final_val = ""
     if payload.decision == 'SOURCE':
-        # Safe access in case key missing
         final_val = row.conflict_details.get(payload.column, {}).get('source', '')
     elif payload.decision == 'TARGET':
         final_val = row.conflict_details.get(payload.column, {}).get('target', '')
     elif payload.decision == 'MANUAL':
         final_val = payload.manual_value
 
-    # 3. Update Data
+    # 3. Apply Update
     row.final_data[payload.column] = final_val
     
     # 4. Remove from Conflict List
     if payload.column in row.conflict_details:
         del row.conflict_details[payload.column]
 
-    # 5. Update Status
+    # 5. Check Status
     if not row.conflict_details:
         row.conflict_status = 'RESOLVED'
         row.user_decision = 'RESOLVED' 
@@ -126,7 +124,7 @@ def resolve_conflict(request, row_id: int, payload: ResolveConflictPayload):
         "row_status": row.conflict_status, 
         "remaining_conflicts": list(row.conflict_details.keys())
     }
-
+    
 @api.post("/teach-mapper")
 def teach_mapper(request, payload: TeachPayload):
     MappingMemory.objects.create(

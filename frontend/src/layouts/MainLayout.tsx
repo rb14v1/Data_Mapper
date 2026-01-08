@@ -10,7 +10,7 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
       <AppBar position="static" color="inherit" elevation={1} className="bg-white shadow-sm">
         <Toolbar className="flex justify-between">
           <div className="flex items-center gap-4">
-            {/* Version 1 Logo */}
+            {/* Logo */}
             <img src={logo} alt="Version 1 Logo" className="h-10" />
             <Typography variant="h6" className="text-[#008080] font-bold tracking-tight">
               DataMapper

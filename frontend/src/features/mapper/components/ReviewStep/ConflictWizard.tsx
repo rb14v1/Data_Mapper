@@ -67,7 +67,7 @@ export const ConflictWizard: React.FC<Props> = ({
     <Dialog open={isOpen} onClose={onClose} maxWidth="sm" fullWidth PaperProps={{ className: 'rounded-xl overflow-hidden' }}>
       
       {/* HEADER */}
-      <div className={`px-5 py-4 border-b flex justify-between items-center ${isPartial ? 'bg-orange-50 border-orange-200' : 'bg-red-50 border-red-200'}`}>
+      <div className={`px-6 py-4 border-b flex justify-between items-center ${isPartial ? 'bg-orange-50 border-orange-200' : 'bg-red-50 border-red-200'}`}>
         <div>
           <div className="flex items-center gap-2 mb-1">
              {isPartial ? <AutoFixHighIcon className="text-orange-600" /> : <WarningAmberIcon className="text-red-600" />}
@@ -76,14 +76,22 @@ export const ConflictWizard: React.FC<Props> = ({
              </Typography>
           </div>
           
-          <div className="flex gap-2 mt-2 items-center">
-            <Typography variant="caption" className="text-gray-500 font-bold uppercase">Field:</Typography>
-            <Chip label={field} size="small" className="font-bold uppercase tracking-wider bg-white border border-gray-200 h-6 text-xs" />
+          <div className="flex gap-2 mt-2 items-center flex-wrap">
+            {/* ✅ ROW ID BADGE */}
+            <Chip 
+                label={`Row ID: #${row.id}`} 
+                size="small" 
+                className="bg-white border border-gray-300 font-bold text-gray-600 h-6 text-xs" 
+            />
             
-            {/* Improved Row-Level Badge */}
+            <span className="text-gray-400 text-xs">|</span>
+
+            <Typography variant="caption" className="text-gray-500 font-bold uppercase">Field:</Typography>
+            <Chip label={field} size="small" className="font-bold uppercase tracking-wider bg-white border border-gray-300 h-6 text-xs" />
+            
             {totalConflictsInRow > 1 && (
                 <Chip 
-                    label={`Field ${currentConflictIndex} / ${totalConflictsInRow}`} 
+                    label={`${currentConflictIndex} / ${totalConflictsInRow}`} 
                     size="small" 
                     className="bg-[#008080] text-white font-bold h-6 text-[10px]"
                 />
@@ -100,16 +108,18 @@ export const ConflictWizard: React.FC<Props> = ({
 
       <DialogContent className="p-6 bg-gray-50">
         <div className="flex items-center gap-4 mb-6">
+          {/* SOURCE CARD */}
           <div className={`flex-1 p-4 rounded-lg border bg-white cursor-pointer relative shadow-sm transition-all ${decision === 'SOURCE' ? 'ring-2 ring-[#008080] border-[#008080]' : 'hover:border-gray-400'}`} onClick={() => setDecision('SOURCE')}>
-            <Typography variant="caption" className="text-gray-500 font-bold uppercase tracking-wide">Source</Typography>
+            <Typography variant="caption" className="text-gray-500 font-bold uppercase tracking-wide">Source (New)</Typography>
             <div className="font-medium text-sm break-all mt-1 text-gray-800">{displaySrc}</div>
             <Radio checked={decision === 'SOURCE'} className="absolute top-1 right-1 p-0 text-[#008080]" size="small" />
           </div>
           
           <CompareArrowsIcon className="text-gray-400" />
           
+          {/* TARGET CARD */}
           <div className={`flex-1 p-4 rounded-lg border bg-white cursor-pointer relative shadow-sm transition-all ${decision === 'TARGET' ? 'ring-2 ring-[#008080] border-[#008080]' : 'hover:border-gray-400'}`} onClick={() => !isTargetMissing && setDecision('TARGET')}>
-            <Typography variant="caption" className="text-gray-500 font-bold uppercase tracking-wide">Target</Typography>
+            <Typography variant="caption" className="text-gray-500 font-bold uppercase tracking-wide">Target (Old)</Typography>
             <div className={`font-medium text-sm break-all mt-1 ${isTargetMissing ? 'text-gray-400 italic' : 'text-gray-800'}`}>{isTargetMissing ? 'N/A' : displayTgt}</div>
             {!isTargetMissing && <Radio checked={decision === 'TARGET'} className="absolute top-1 right-1 p-0 text-[#008080]" size="small" />}
           </div>
@@ -117,6 +127,7 @@ export const ConflictWizard: React.FC<Props> = ({
 
         <Divider className="mb-4" />
 
+        {/* MANUAL INPUT */}
         <div className="space-y-3">
            <FormControlLabel 
              control={<Radio checked={decision === 'MANUAL'} onChange={() => setDecision('MANUAL')} size="small" className={decision === 'MANUAL' ? 'text-[#008080]' : ''} />} 
@@ -134,8 +145,8 @@ export const ConflictWizard: React.FC<Props> = ({
         </div>
       </DialogContent>
 
-      <div className="p-3 px-6 flex justify-between items-center bg-white border-t">
-        {/* Left Side: Skip Actions */}
+      {/* FOOTER */}
+      <div className="p-4 px-6 flex justify-between items-center bg-white border-t">
         <div className="flex gap-2">
             {isWizardMode && (
                 <Button 
@@ -150,7 +161,6 @@ export const ConflictWizard: React.FC<Props> = ({
             <Button onClick={onSkip} startIcon={<SkipNextIcon />} size="small" className="text-gray-500 hover:bg-gray-50 font-bold capitalize text-xs">Skip</Button>
         </div>
 
-        {/* Right Side: Primary Actions */}
         <div className="flex gap-3">
             <Button onClick={onClose} className="text-gray-500 font-bold capitalize">Cancel</Button>
             <Button 

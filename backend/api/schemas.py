@@ -18,7 +18,7 @@ class TableColumnSchema(Schema):
     columns: List[str]
     suggested_mappings: Optional[Dict[str, str]] = None 
 
-# --- NEW: Preview Schema ---
+# --- Preview Schema ---
 class TablePreviewResponse(Schema):
     rows: List[Dict[str, Any]]
 

@@ -11,7 +11,7 @@ interface Props {
   session: any;
   onCommitSuccess: () => void;
   onViewHistory: () => void;
-  onMapNext: () => void; // ✅ New Prop
+  onMapNext: () => void; 
 }
 
 export const ReviewStep: React.FC<Props> = ({ session, onCommitSuccess, onViewHistory, onMapNext }) => {
@@ -83,7 +83,7 @@ export const ReviewStep: React.FC<Props> = ({ session, onCommitSuccess, onViewHi
         onClear={() => setClearDialogOpen(true)}
         onCommit={handleCommit}
         onViewFinal={onViewHistory}
-        onMapNext={onMapNext} // ✅ Passed
+        onMapNext={onMapNext} 
       />
 
       <ReviewGrid 

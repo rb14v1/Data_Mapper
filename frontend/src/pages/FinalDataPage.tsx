@@ -11,7 +11,7 @@ import { mapperService } from '../features/mapper/api/mapperService';
 
 interface Props {
   onBack: () => void;
-  onMapNext: () => void; // ✅ New Prop
+  onMapNext?: () => void;
   sourceTable: string;
   targetTable: string;
   currentSessionIds?: number[]; 
@@ -21,11 +21,14 @@ interface Props {
 export const FinalDataPage: React.FC<Props> = ({ 
   onBack, onMapNext, sourceTable, targetTable, 
   currentSessionIds = [], 
+  isReadOnly = false
 }) => {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [confirmClear, setConfirmClear] = useState(false);
-  const [showCurrent, setShowCurrent] = useState(false); 
+  
+  // Default: If in "Review Mode" (we have IDs), show Current. If "History Mode", show All.
+  const [showCurrent, setShowCurrent] = useState(currentSessionIds.length > 0); 
 
   const fetchData = async () => {
     setLoading(true);
@@ -40,14 +43,14 @@ export const FinalDataPage: React.FC<Props> = ({
     fetchData();
   }, [sourceTable, targetTable]);
 
-  // Toggle Logic
+  // --- TOGGLE LOGIC ---
   const filteredData = data.filter(row => {
+    // 1. View History Mode (Step 1): Show Everything
+    if (currentSessionIds.length === 0) return true;
+
+    // 2. Review Mode (Step 3): Toggle between "Just Processed" and "Older History"
     const isCurrent = currentSessionIds.includes(row.id);
-    if (currentSessionIds.length === 0) return true; // View History mode (Show All)
-    
-    // In Review Mode: Toggle between Historic vs Current
-    if (showCurrent) return isCurrent;
-    return !isCurrent;
+    return showCurrent ? isCurrent : !isCurrent;
   });
 
   const handleClearHistory = async () => {
@@ -71,11 +74,10 @@ export const FinalDataPage: React.FC<Props> = ({
 
   return (
     <div className="flex flex-col h-[85vh]">
-      {/* Header */}
       <div className="mb-6 flex justify-between items-end">
         <div>
           <Typography variant="caption" className="uppercase font-bold tracking-wider text-gray-500 mb-1 block">
-            {showCurrent ? 'Current Session (Uncommitted)' : 'Historic Data (Committed)'}
+            {hasCurrentSession && showCurrent ? 'Current Session Data' : 'Full Historic Database'}
           </Typography>
           <Typography variant="h4" className="font-bold text-gray-800">
             Mapped Data: <span className="text-[#008080]">{targetTable}</span>
@@ -84,39 +86,38 @@ export const FinalDataPage: React.FC<Props> = ({
         
         <div className="flex gap-3 items-center">
           
-          {/* ✅ TOGGLE: Always Visible, Disabled if no session */}
-          <FormControlLabel
-            control={
-                <Switch 
-                    checked={showCurrent} 
-                    onChange={() => setShowCurrent(!showCurrent)} 
-                    color="primary" 
-                    disabled={!hasCurrentSession}
-                />
-            }
-            label={
-                <span className={`font-bold text-sm ${!hasCurrentSession ? 'text-gray-400' : 'text-gray-600'}`}>
-                    Show Current Session
-                </span>
-            }
-            className="mr-4 bg-gray-100 px-2 rounded-lg border border-gray-200"
-          />
+          {/* Toggle: Only visible if we came from Review Step */}
+          {hasCurrentSession && (
+              <FormControlLabel
+                control={<Switch checked={showCurrent} onChange={() => setShowCurrent(!showCurrent)} color="primary" />}
+                label={
+                    <span className={`font-bold text-sm ${!hasCurrentSession ? 'text-gray-400' : 'text-gray-600'}`}>
+                        Show Current Session
+                    </span>
+                }
+                className="mr-4 bg-gray-100 px-2 rounded-lg border border-gray-200"
+              />
+          )}
 
-          <Button 
-            variant="outlined" color="error" startIcon={<DeleteSweepIcon />}
-            onClick={() => setConfirmClear(true)}
-            className="font-bold border-red-200 text-red-600 hover:bg-red-50 capitalize"
-          >
-            Clear History
-          </Button>
+          {!isReadOnly && (
+              <Button 
+                variant="outlined" color="error" startIcon={<DeleteSweepIcon />}
+                onClick={() => setConfirmClear(true)}
+                className="font-bold border-red-200 text-red-600 hover:bg-red-50 capitalize"
+              >
+                Clear History
+              </Button>
+          )}
           
-          <Button 
-            variant="contained" startIcon={<MapIcon />}
-            onClick={onMapNext} // ✅ Triggers Reset
-            className="bg-[#008080] hover:bg-[#006666] font-bold px-4 shadow-md capitalize"
-          >
-            Map Next
-          </Button>
+          {onMapNext && (
+            <Button 
+                variant="contained" startIcon={<MapIcon />}
+                onClick={onMapNext}
+                className="bg-[#008080] hover:bg-[#006666] font-bold px-4 shadow-md capitalize"
+            >
+                Map Next
+            </Button>
+          )}
 
           <Button 
             variant="outlined" startIcon={<ArrowBackIcon />}
@@ -128,7 +129,6 @@ export const FinalDataPage: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Table */}
       <Paper elevation={0} className="flex-1 overflow-hidden border border-gray-200 rounded-xl flex flex-col">
         {loading ? (
           <div className="flex-1 flex justify-center items-center"><CircularProgress className="text-[#008080]" /></div>
@@ -148,14 +148,14 @@ export const FinalDataPage: React.FC<Props> = ({
                    <TableRow>
                      <TableCell colSpan={columns.length + 1} align="center" className="h-32 text-gray-400 text-lg">
                        {hasCurrentSession && showCurrent 
-                         ? "No data added in this session." 
-                         : "Historic Database is empty."}
+                         ? "No new data added in this session." 
+                         : "Database is empty."}
                      </TableCell>
                    </TableRow>
                 ) : (
                   filteredData.map((row) => {
                     const prov = getProvenance(row);
-                    const isNew = currentSessionIds.includes(row.id);
+                    const isNew = hasCurrentSession && currentSessionIds.includes(row.id);
                     return (
                       <TableRow key={row.id} hover className={isNew ? 'bg-blue-50/20' : ''}>
                         <TableCell>
@@ -178,11 +178,7 @@ export const FinalDataPage: React.FC<Props> = ({
       {/* Clear Dialog */}
       <Dialog open={confirmClear} onClose={() => setConfirmClear(false)}>
         <DialogTitle className="text-red-600 font-bold">Clear Entire Database?</DialogTitle>
-        <DialogContent>
-            <Typography>
-                This will permanently delete <strong>ALL</strong> mapped data (History + Current).
-            </Typography>
-        </DialogContent>
+        <DialogContent><Typography>Cannot be undone.</Typography></DialogContent>
         <DialogActions className="p-4">
           <Button onClick={() => setConfirmClear(false)}>Cancel</Button>
           <Button onClick={handleClearHistory} variant="contained" color="error">Wipe All</Button>

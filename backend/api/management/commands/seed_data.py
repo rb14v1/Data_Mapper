@@ -1,3 +1,5 @@
+# This is the sample way of adding the data
+
 from django.core.management.base import BaseCommand
 from django.db import connection
 from api.models import (

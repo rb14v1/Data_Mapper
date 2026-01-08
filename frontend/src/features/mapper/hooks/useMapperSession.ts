@@ -18,7 +18,7 @@ export const useMapperSession = () => {
 
   const resetSession = () => {
     setActiveStep(0);
-    // Keep System selected (user likely wants same DB), but reset tables
+    // Keep System selected, but reset tables
     setSelectedSourceTable(null);
     setSelectedTargetTable(null);
     setMappings([]);
@@ -26,7 +26,7 @@ export const useMapperSession = () => {
   };
 
   const handleNext = async () => {
-    // --- 1. CRITICAL VALIDATION (The Fix) ---
+    // --- 1. CRITICAL VALIDATION ---
     if (activeStep === 0) {
       if (!selectedSourceTable || !selectedTargetTable) {
         alert("Please select both a Source Table and a Target Table first.");

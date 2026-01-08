@@ -3,22 +3,22 @@ import { mapperService } from '../api/mapperService';
 
 export const useReviewLogic = (session: any) => {
   // --- STATE ---
-  const [wizardQueue, setWizardQueue] = useState<number[]>([]); 
+  const [wizardQueue, setWizardQueue] = useState<number[]>([]);
   const [wizardIndex, setWizardIndex] = useState<number>(-1);
-  
+
   const [toast, setToast] = useState({ open: false, msg: '', severity: 'info' as any });
   const [manualRow, setManualRow] = useState<any>(null);
   const [isClearDialogOpen, setClearDialogOpen] = useState(false);
 
   // --- COMPUTED ---
   const remainingConflicts = useMemo(() => {
-    return session.data.finalData.filter((row: any) => 
+    return session.data.finalData.filter((row: any) =>
       row.conflict_status === 'CONFLICT' || row.conflict_status === 'PARTIAL'
     ).length;
   }, [session.data.finalData]);
 
   const isWizardOpen = wizardIndex >= 0;
-  
+
   const activeRow = useMemo(() => {
     if (manualRow) return manualRow;
     if (isWizardOpen && wizardQueue.length > 0) {
@@ -60,8 +60,8 @@ export const useReviewLogic = (session: any) => {
 
   // --- CORE RESOLVER ---
   const resolveConflict = async (
-    decision: 'SOURCE' | 'TARGET' | 'MANUAL', 
-    column: string, 
+    decision: 'SOURCE' | 'TARGET' | 'MANUAL',
+    column: string,
     manualValue: string = '',
     shouldTeach: boolean = false
   ) => {
@@ -80,18 +80,18 @@ export const useReviewLogic = (session: any) => {
         manual_value: manualValue
       });
 
-      // 3. Teach (Optional)
+      // 3. Teach 
       if (shouldTeach && decision !== 'MANUAL') {
-         const srcVal = activeRow.conflict_details[column]?.source;
-         const tgtVal = activeRow.conflict_details[column]?.target;
-         // If we chose Target, we teach that Source means Target
-         if (decision === 'TARGET') {
-            await mapperService.teachMapper({
-                source_term: srcVal,
-                target_term: tgtVal,
-                category: 'VALUE'
-            });
-         }
+        const srcVal = activeRow.conflict_details[column]?.source;
+        const tgtVal = activeRow.conflict_details[column]?.target;
+        // If we chose Target, we teach that Source means Target
+        if (decision === 'TARGET') {
+          await mapperService.teachMapper({
+            source_term: srcVal,
+            target_term: tgtVal,
+            category: 'VALUE'
+          });
+        }
       }
 
       // 4. Update Local State
@@ -100,12 +100,12 @@ export const useReviewLogic = (session: any) => {
 
         const newRow = { ...row };
         newRow.final_data = { ...newRow.final_data, [column]: newValue };
-        
+
         const newConflicts = { ...newRow.conflict_details };
         delete newConflicts[column];
         newRow.conflict_details = newConflicts;
-        newRow.conflict_status = res.data.row_status; 
-        
+        newRow.conflict_status = res.data.row_status;
+
         return newRow;
       });
 
@@ -114,9 +114,9 @@ export const useReviewLogic = (session: any) => {
 
       // 5. Navigation
       if (res.data.row_status === 'RESOLVED' && isWizardOpen) {
-          nextStep();
+        nextStep();
       } else if (res.data.row_status === 'RESOLVED' && manualRow) {
-          setManualRow(null);
+        setManualRow(null);
       }
 
     } catch (err) {
@@ -125,7 +125,7 @@ export const useReviewLogic = (session: any) => {
     }
   };
 
-  // --- SKIP LOGIC (Added Back) ---
+  // --- SKIP LOGIC ---
   const skipConflict = () => {
     if (!activeRow) return;
     // Find the current active conflict field
@@ -133,53 +133,52 @@ export const useReviewLogic = (session: any) => {
     const field = conflictKeys.length > 0 ? conflictKeys[0] : null;
 
     if (field) {
-        // "Skip" implies keeping the Source value for this field
-        resolveConflict('SOURCE', field, '', false);
+      // "Skip" implies keeping the Source value for this field
+      resolveConflict('SOURCE', field, '', false);
     } else {
-        // If no specific conflict field found but row is active, just move next
-        nextStep();
+      // If no specific conflict field found but row is active, just move next
+      nextStep();
     }
   };
 
   const skipAll = async () => {
     // Loop through remaining queue and resolve all as SOURCE
-    // Note: In a real production app, you'd want a bulk-resolve API endpoint.
     // Here we iterate for simplicity.
-    if(wizardQueue.length === 0) return;
-    
+    if (wizardQueue.length === 0) return;
+
     showToast("Auto-resolving remaining items as Source...", "info");
-    
+
     // We only process the ids currently in the queue from current index
     const idsToProcess = wizardQueue.slice(wizardIndex);
-    
-    // Simple loop approach (can be optimized)
-    for (const id of idsToProcess) {
-        const row = session.data.finalData.find((r: any) => r.id === id);
-        if (!row || !row.conflict_details) continue;
 
-        const fields = Object.keys(row.conflict_details);
-        for (const f of fields) {
-            // We call the API directly here to avoid excessive React state updates per loop
-            try {
-                await mapperService.resolveConflict(row.id, {
-                    decision: 'SOURCE',
-                    column: f
-                });
-            } catch(e) { console.error(e); }
-        }
+    // Simple loop approach
+    for (const id of idsToProcess) {
+      const row = session.data.finalData.find((r: any) => r.id === id);
+      if (!row || !row.conflict_details) continue;
+
+      const fields = Object.keys(row.conflict_details);
+      for (const f of fields) {
+        // We call the API directly here to avoid excessive React state updates per loop
+        try {
+          await mapperService.resolveConflict(row.id, {
+            decision: 'SOURCE',
+            column: f
+          });
+        } catch (e) { console.error(e); }
+      }
     }
 
     // Finally refresh data from backend to get clean state
     try {
-        const res = await mapperService.getFinalData(
-            session.selection.selectedSourceTable.table_name, 
-            session.selection.selectedTargetTable.target_table_name
-        );
-        session.data.setFinalData(res.data);
-        closeWizard();
-        showToast("All remaining conflicts resolved!", "success");
-    } catch(e) {
-        showToast("Error refreshing data", "error");
+      const res = await mapperService.getFinalData(
+        session.selection.selectedSourceTable.table_name,
+        session.selection.selectedTargetTable.target_table_name
+      );
+      session.data.setFinalData(res.data);
+      closeWizard();
+      showToast("All remaining conflicts resolved!", "success");
+    } catch (e) {
+      showToast("Error refreshing data", "error");
     }
   };
 
@@ -201,19 +200,18 @@ export const useReviewLogic = (session: any) => {
     startWizard,
     closeWizard,
     resolveConflict,
-    skipConflict, // ✅ Now Included
-    skipAll,      // ✅ Now Included
+    skipConflict,  
+    skipAll,      
     clearTable: async () => {
-        // ... existing clear logic
-        try {
-          await mapperService.clearTable(
-            session.selection.selectedSourceTable.table_name,
-            session.selection.selectedTargetTable.target_table_name
-          );
-          session.data.setFinalData([]);
-          setClearDialogOpen(false);
-          showToast("Table cleared", "success");
-        } catch (e) { showToast("Failed to clear", "error"); }
+      try {
+        await mapperService.clearTable(
+          session.selection.selectedSourceTable.table_name,
+          session.selection.selectedTargetTable.target_table_name
+        );
+        session.data.setFinalData([]);
+        setClearDialogOpen(false);
+        showToast("Table cleared", "success");
+      } catch (e) { showToast("Failed to clear", "error"); }
     },
     commitToDb: () => { showToast("Committed to Gold Standard!", "success") }
   };

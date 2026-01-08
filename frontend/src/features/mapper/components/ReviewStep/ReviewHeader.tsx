@@ -14,7 +14,7 @@ interface Props {
   onClear: () => void;
   onCommit: () => void;
   onViewFinal: () => void;
-  onMapNext: () => void; // ✅ New Prop
+  onMapNext: () => void; 
 }
 
 export const ReviewHeader: React.FC<Props> = ({ 

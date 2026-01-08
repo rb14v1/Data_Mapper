@@ -41,7 +41,7 @@ class IntermediaryMappingRules(models.Model):
 
 class MappingMemory(models.Model):
     """ 
-    🧠 The Brain: Remembers approved column & value mappings 
+    The Brain: Remembers approved column & value mappings 
     Used for Auto-Learning from user actions.
     """
     source_term = models.CharField(max_length=255) # e.g., "Bangalore" or "Emp_ID"
